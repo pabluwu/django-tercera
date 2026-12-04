@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{{ asunto }}</title>
+  </head>
+  <body style="font-family: Arial, Helvetica, sans-serif; color: #1f2937; background: #ffffff;">
+    <div style="max-width: 600px; margin: 0 auto; padding: 16px; border: 1px solid #e5e7eb; border-radius: 8px;">
+      <h2 style="margin: 0 0 12px 0; color: #374151;">{{ asunto }}</h2>
+      <p style="margin: 0 0 16px 0;">Hola <strong>{{ nombre }}</strong>, tienes un aviso en el curso <strong>{{ curso.titulo }}</strong>.</p>
+      <div style="margin: 0 0 16px 0; padding: 12px; background: #f9fafb; border-left: 4px solid #2563eb;">{{ cuerpo|linebreaksbr }}</div>
+      <p style="margin: 0 0 16px 0; font-size: 14px; color: #6b7280;">Enviado por {{ autor_nombre }}.</p>
+      <p style="margin: 0;"><a href="{{ url_curso }}" style="display: inline-block; padding: 10px 16px; background: #2563eb; color: #ffffff; text-decoration: none; border-radius: 6px;">Ir al curso</a></p>
+
+      <p style="margin: 24px 0 0 0; font-size: 14px; color: #6b7280; text-align: center;">
+        Este es un correo automático, por favor no respondas.
+      </p>
+    </div>
+  </body>
+</html>

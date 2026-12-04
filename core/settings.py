@@ -36,6 +36,7 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
     'rest_framework',
     'bomberos',
+    'cursos',
     'django_filters',
 ]
 
@@ -57,14 +58,20 @@ MIDDLEWARE = [
 CORS_ALLOWED_ORIGINS = [
     "http://localhost:3000",
     "https://stage.terceraquillota.cl",
-    "https://intranet.terceraquillota.cl"
+    "https://intranet.terceraquillota.cl",
+    "http://localhost:5173",
+    "https://cursos.terceraquillota.cl",
+    "https://stage-cursos.terceraquillota.cl",
 ]
 
 CSRF_TRUSTED_ORIGINS = [
     "https://test-api.terceraquillota.cl",  # Este es el que está fallando actualmente
     "https://api.terceraquillota.cl",  # Este es el que está fallando actualmente
     "https://stage.terceraquillota.cl",     # Es buena práctica agregarlo también
-    "https://intranet.terceraquillota.cl"
+    "https://intranet.terceraquillota.cl",
+    "http://localhost:5173",
+    "https://cursos.terceraquillota.cl",
+    "https://stage-cursos.terceraquillota.cl",
 ]
 
 REST_FRAMEWORK = {
@@ -159,6 +166,7 @@ DEFAULT_FROM_EMAIL = os.getenv('SMTP_FROM', EMAIL_HOST_USER or 'no-reply@example
 
 FRONTEND_RESET_URL = os.getenv('FRONTEND_RESET_URL', 'https://example.com/reset-password')
 FRONTEND_BASE_URL = os.getenv('FRONTEND_BASE_URL', 'http://localhost:3000')
+CURSOS_FRONTEND_URL = os.getenv('CURSOS_FRONTEND_URL', 'http://localhost:5173')
 
 CITACION_EMAIL_RECIPIENTS_MODE = os.getenv('CITACION_EMAIL_RECIPIENTS_MODE', 'list')
 CITACION_EMAIL_RECIPIENTS = os.getenv('CITACION_EMAIL_RECIPIENTS', 'lopez.pablo2305@gmail.com')

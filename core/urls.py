@@ -6,6 +6,7 @@ from django.conf.urls.static import static
 
 urlpatterns = [
     path('admin/', admin.site.urls),
+    path('api/cursos/', include('cursos.urls')),  # LMS de cursos (antes que 'api/')
     path('api/', include('bomberos.urls')),  # Aquí se incluye tu app como API
 ]
 

@@ -33,6 +33,16 @@ services:
     env_file:
       - .env
 
+  recordatorios:
+    build: .
+    command: >
+      sh -c "while true; do python manage.py enviar_recordatorios_cursos; sleep 3600; done"
+    restart: always
+    depends_on:
+      - db
+    env_file:
+      - .env
+
 volumes:
   # Definición del nuevo volumen aislado
   mariadb_data_prod:

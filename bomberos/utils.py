@@ -9,7 +9,8 @@ from django.contrib.auth import get_user_model
 
 logger = logging.getLogger(__name__)
 
-def send_email_notification(subject, template_name, context, recipients, text_body=None, attachments=None):
+def send_email_notification(subject, template_name, context, recipients, text_body=None, attachments=None,
+                            connection=None):
     """
     Función genérica para enviar correos electrónicos con contenido HTML y adjuntos opcionales.
     """
@@ -25,6 +26,7 @@ def send_email_notification(subject, template_name, context, recipients, text_bo
             body=text_body or subject,
             from_email=settings.DEFAULT_FROM_EMAIL,
             to=recipients,
+            connection=connection,
         )
         email.attach_alternative(html_body, "text/html")
 
