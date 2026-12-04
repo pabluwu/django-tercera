@@ -168,5 +168,12 @@ FRONTEND_RESET_URL = os.getenv('FRONTEND_RESET_URL', 'https://example.com/reset-
 FRONTEND_BASE_URL = os.getenv('FRONTEND_BASE_URL', 'http://localhost:3000')
 CURSOS_FRONTEND_URL = os.getenv('CURSOS_FRONTEND_URL', 'http://localhost:5173')
 
+# Login unificado: cada app que usa esta API recibe el enlace de restablecimiento en su propio front.
+# Lista cerrada a propósito: el cliente solo elige la clave, nunca la URL.
+PASSWORD_RESET_APPS = {
+    'intranet': {'nombre': 'Intranet', 'url': FRONTEND_RESET_URL},
+    'cursos': {'nombre': 'Cursos', 'url': f"{CURSOS_FRONTEND_URL.rstrip('/')}/password-reset/confirm"},
+}
+
 CITACION_EMAIL_RECIPIENTS_MODE = os.getenv('CITACION_EMAIL_RECIPIENTS_MODE', 'list')
 CITACION_EMAIL_RECIPIENTS = os.getenv('CITACION_EMAIL_RECIPIENTS', 'lopez.pablo2305@gmail.com')

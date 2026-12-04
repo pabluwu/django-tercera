@@ -1,11 +1,12 @@
 from datetime import timedelta
 
 from django.contrib.auth.models import Group, User
+from django.core.management import call_command
 from django.core.management.base import BaseCommand
 from django.db import transaction
 from django.utils import timezone
 
-from bomberos.models import Modulo, Tenant, TenantModulo, UserProfile
+from bomberos.models import Tenant, UserProfile
 from cursos.models import (
     Alternativa, Curso, CursoModulo, Evaluacion, EvaluacionPregunta, Inscripcion, Leccion, Pregunta,
 )
@@ -51,7 +52,7 @@ USUARIOS_DEMO = [
 
 
 class Command(BaseCommand):
-    help = 'Crea (de forma idempotente) el módulo, grupos y el curso CALMA con su examen.'
+    help = 'Carga (de forma idempotente) el curso CALMA con su examen. Habilita antes la plataforma.'
 
     def add_arguments(self, parser):
         parser.add_argument('--demo-users', action='store_true',
@@ -59,23 +60,13 @@ class Command(BaseCommand):
 
     @transaction.atomic
     def handle(self, *args, **opts):
-        self._modulo_por_tenant()
-        for nombre in GRUPOS.values():
-            Group.objects.get_or_create(name=nombre)
+        call_command('configurar_cursos', verbosity=0)
         curso = self._curso()
         self._evaluacion(curso)
         if opts['demo_users']:
             self._usuarios_demo(curso)
         if opts['verbosity']:
             self.stdout.write(self.style.SUCCESS('Seed CALMA listo.'))
-
-    def _modulo_por_tenant(self):
-        modulo, _ = Modulo.objects.get_or_create(
-            clave='cursos', defaults={'nombre': 'Cursos', 'descripcion': 'Plataforma de cursos (LMS).'})
-        if not Tenant.objects.exists():
-            Tenant.objects.create(nombre='Tercera Compañía', subdominio='tercera')
-        for tenant in Tenant.objects.all():
-            TenantModulo.objects.get_or_create(tenant=tenant, modulo=modulo, defaults={'is_active': True})
 
     def _curso(self):
         curso, _ = Curso.objects.get_or_create(

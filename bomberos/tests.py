@@ -524,3 +524,34 @@ class LicenciasAPITests(APITestCase):
         
         licencia_pasada.refresh_from_db()
         self.assertEqual(licencia_pasada.estado, 'aceptada')
+
+
+class PasswordResetAppTests(APITestCase):
+    """El enlace de restablecimiento apunta al front de la app que lo pidió (login unificado)."""
+
+    def setUp(self):
+        user = User.objects.create_user(username='reset', email='reset@bomberos.cl', password='x')
+        UserProfile.objects.create(user=user, rut='44.444.444-4')
+
+    def _link(self, **extra):
+        from django.core import mail
+        mail.outbox.clear()
+        r = self.client.post('/api/password-reset/request/', {'rut': '44.444.444-4', **extra}, format='json')
+        self.assertEqual(r.status_code, status.HTTP_200_OK)
+        return mail.outbox[0]
+
+    def test_sin_app_usa_la_intranet(self):
+        from django.conf import settings
+        self.assertIn(f"{settings.FRONTEND_RESET_URL}?uid=", self._link().body)
+
+    def test_app_cursos_usa_el_front_de_cursos(self):
+        from django.conf import settings
+        correo = self._link(app='cursos')
+        self.assertIn(f"{settings.CURSOS_FRONTEND_URL.rstrip('/')}/password-reset/confirm?uid=", correo.body)
+        self.assertIn('Cursos', correo.subject)
+
+    def test_app_desconocida_no_permite_url_propia(self):
+        from django.conf import settings
+        correo = self._link(app='https://evil.example')
+        self.assertNotIn('evil.example', correo.body)
+        self.assertIn(f"{settings.FRONTEND_RESET_URL}?uid=", correo.body)

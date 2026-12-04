@@ -37,19 +37,23 @@ class PasswordResetRequestView(APIView):
         token_generator = PasswordResetTokenGenerator()
         token = token_generator.make_token(user)
         uid = urlsafe_base64_encode(force_bytes(user.pk))
-        reset_link = f"{settings.FRONTEND_RESET_URL}?uid={uid}&token={token}"
+        # El front que pide el cambio recibe el enlace; claves desconocidas caen en la intranet
+        app = settings.PASSWORD_RESET_APPS.get(request.data.get('app'), settings.PASSWORD_RESET_APPS['intranet'])
+        reset_link = f"{app['url']}?uid={uid}&token={token}"
 
         context = {
             'name': user.get_full_name() or user.username,
             'rut': getattr(profile, 'rut', ''),
             'email': user.email,
             'reset_link': reset_link,
+            'app_nombre': app['nombre'],
         }
         try:
-            subject = "Restablecer contraseña - Intranet Tercera Compañía"
+            subject = f"Restablecer contraseña - {app['nombre']} Tercera Compañía"
             text_body = (
                 f"Hola {context['name']},\n\n"
-                f"Solicitaste restablecer tu contraseña de la Intranet de la Tercera Compañía.\n"
+                f"Solicitaste restablecer tu contraseña desde {app['nombre']} de la Tercera Compañía. "
+                "Es la misma contraseña para la Intranet y Cursos.\n"
                 f"RUT: {context['rut']}\n"
                 f"Email: {context['email']}\n\n"
                 f"Para continuar, abre este enlace: {reset_link}\n\n"
