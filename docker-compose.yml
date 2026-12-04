@@ -18,6 +18,8 @@ services:
 
   web:
     build: .
+    # Sin esto el contenedor no vuelve tras un reinicio del servidor
+    restart: always
     command: >
       sh -c "python manage.py migrate &&
              python manage.py collectstatic --noinput &&
