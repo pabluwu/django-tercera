@@ -30,7 +30,7 @@ class Command(BaseCommand):
         conexion = self._conexion()
         enviados = omitidos = 0
         inscripciones = (
-            Inscripcion.objects.filter(curso__estado='publicado')
+            Inscripcion.objects.filter(curso__estado='publicado', usuario__is_active=True)
             .select_related('usuario__bombero', 'curso').order_by('id')
         )
         for insc in inscripciones:

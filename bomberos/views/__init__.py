@@ -1,4 +1,5 @@
 from .user_profile import UserProfileViewSet
+from .usuarios_admin import UsuarioGestionViewSet
 from .citacion import CitacionViewSet
 from .licencia import LicenciaViewSet
 from .emergencia import EmergenciaViewSet

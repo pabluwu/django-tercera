@@ -1,6 +1,6 @@
 from django.urls import path, include
 from rest_framework.routers import DefaultRouter
-from .views import UserProfileViewSet, CitacionViewSet, LicenciaViewSet, ListaAsistenciaViewSet, EmergenciaViewSet, ArchivoViewSet
+from .views import UserProfileViewSet, UsuarioGestionViewSet, CitacionViewSet, LicenciaViewSet, ListaAsistenciaViewSet, EmergenciaViewSet, ArchivoViewSet
 from .views.user import me_view
 from .views.tipos_permitidos import TiposPermitidosView
 from .views.responsables import ResponsablesListView
@@ -36,6 +36,7 @@ from .views import (
 
 router = DefaultRouter()
 router.register(r'perfiles', UserProfileViewSet)
+router.register(r'usuarios', UsuarioGestionViewSet, basename='usuario-gestion')
 router.register(r'citaciones', CitacionViewSet)
 router.register(r'licencias', LicenciaViewSet)
 router.register(r'emergencias', EmergenciaViewSet)

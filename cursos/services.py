@@ -633,7 +633,7 @@ def destinatarios_por_filtro(curso, filtro):
         raise ErrorNegocio('Filtro inválido.')
     profesores = set(curso.profesores.values_list('id', flat=True))
     inscripciones = (
-        Inscripcion.objects.filter(curso=curso).exclude(usuario_id__in=profesores)
+        Inscripcion.objects.filter(curso=curso, usuario__is_active=True).exclude(usuario_id__in=profesores)
         .select_related('usuario__bombero', 'curso').order_by('id')
     )
     if filtro == 'todos':

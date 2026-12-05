@@ -1096,3 +1096,12 @@ class MensajesTests(CursosBase):
         # no inscrito: el curso no es visible
         self.login(self.crear_usuario('otro', '9-9', ['cursos_alumno']))
         self.assertEqual(self.client.get(url).status_code, 404)
+
+
+class DestinatariosActivosTests(CursosBase):
+    def test_destinatarios_por_filtro_excluye_inactivos(self):
+        from cursos import services
+        User.objects.filter(pk=self.alumno.pk).update(is_active=False)
+        ids = [i.usuario_id for i in services.destinatarios_por_filtro(self.curso, 'todos')]
+        self.assertNotIn(self.alumno.pk, ids)
+        self.assertIn(self.admin.pk, ids)

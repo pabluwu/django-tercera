@@ -1,3 +1,4 @@
+from django.core import mail
 from django.contrib.auth.models import User, Group
 from django.utils import timezone
 from django.urls import reverse
@@ -555,3 +556,177 @@ class PasswordResetAppTests(APITestCase):
         correo = self._link(app='https://evil.example')
         self.assertNotIn('evil.example', correo.body)
         self.assertIn(f"{settings.FRONTEND_RESET_URL}?uid=", correo.body)
+
+
+class GestionUsuariosTests(APITestCase):
+    """Gestión de usuarios (/api/usuarios/), permiso, /me/ y notificaciones a inactivos."""
+
+    def crear(self, username, rut, grupo=None, tenant=None, **extra):
+        user = User.objects.create_user(username=username, email=f'{username}@test.cl',
+                                        password='pass1234', **extra)
+        UserProfile.objects.create(user=user, tenant=tenant or self.tenant, rut=rut,
+                                   nombres=username.capitalize(), apellido_paterno='Prueba')
+        if grupo:
+            user.groups.add(Group.objects.get_or_create(name=grupo)[0])
+        return user
+
+    def setUp(self):
+        self.tenant = Tenant.objects.create(nombre="Tercera Compañía", subdominio="tercera")
+        self.otro_tenant = Tenant.objects.create(nombre="Otra Compañía", subdominio="otra")
+        self.director = self.crear('director', '1-9', 'Director')
+        self.comun = self.crear('comun', '2-7', 'Bombero')
+        self.ajeno = self.crear('ajeno', '3-5', 'Bombero', tenant=self.otro_tenant)
+        Group.objects.get_or_create(name='Tesorero')
+        Group.objects.get_or_create(name='cursos_admin')
+        self.url = '/api/usuarios/'
+        self.payload = {
+            'rut': '9-9', 'nombres': 'Nuevo', 'apellido_paterno': 'Bombero',
+            'apellido_materno': 'Test', 'email': 'nuevo@test.cl', 'cargo': 'Bombero',
+            'grupos': ['Tesorero'],
+        }
+        mail.outbox = []
+
+    def test_los_cuatro_roles_pueden_listar_crear_editar_y_desactivar(self):
+        for i, rol in enumerate(['Director', 'Ayudante', 'Secretario', 'Capitán']):
+            actor = self.crear(f'actor{i}', f'1{i}-1', rol)
+            self.client.force_authenticate(actor)
+            self.assertEqual(self.client.get(self.url).status_code, 200)
+            payload = {**self.payload, 'rut': f'7{i}-1', 'email': f'n{i}@test.cl'}
+            r = self.client.post(self.url, payload, format='json')
+            self.assertEqual(r.status_code, 201, r.data)
+            r2 = self.client.patch(f'{self.url}{r.data["id"]}/', {'cargo': 'Teniente'}, format='json')
+            self.assertEqual(r2.status_code, 200, r2.data)
+            r3 = self.client.post(f'{self.url}{r.data["id"]}/set-activo/', {'activo': False}, format='json')
+            self.assertEqual((r3.status_code, r3.data['is_active']), (200, False))
+
+    def test_bombero_comun_recibe_403(self):
+        self.client.force_authenticate(self.comun)
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+        self.assertEqual(self.client.post(self.url, self.payload, format='json').status_code, 403)
+
+    def test_no_ve_ni_edita_usuarios_de_otro_tenant(self):
+        self.client.force_authenticate(self.director)
+        data = self.client.get(self.url).data
+        ids = [u['id'] for u in (data['results'] if isinstance(data, dict) else data)]
+        self.assertNotIn(self.ajeno.bombero.id, ids)
+        pid = self.ajeno.bombero.id
+        self.assertEqual(self.client.get(f'{self.url}{pid}/').status_code, 404)
+        self.assertEqual(self.client.patch(f'{self.url}{pid}/', {'cargo': 'x'}, format='json').status_code, 404)
+        self.assertEqual(self.client.post(f'{self.url}{pid}/set-activo/', {'activo': False},
+                                          format='json').status_code, 404)
+
+    def test_no_puedes_desactivarte_a_ti_mismo(self):
+        self.client.force_authenticate(self.director)
+        r = self.client.post(f'{self.url}{self.director.bombero.id}/set-activo/', {'activo': False}, format='json')
+        self.assertEqual(r.status_code, 400)
+        self.director.refresh_from_db()
+        self.assertTrue(self.director.is_active)
+
+    def test_no_se_desactiva_a_un_superusuario(self):
+        su = self.crear('super', '5-5', 'Bombero', is_superuser=True)
+        self.client.force_authenticate(self.director)
+        r = self.client.post(f'{self.url}{su.bombero.id}/set-activo/', {'activo': False}, format='json')
+        self.assertEqual(r.status_code, 400)
+
+    def test_create_envia_reset_y_deja_password_no_usable(self):
+        self.client.force_authenticate(self.director)
+        r = self.client.post(self.url, self.payload, format='json')
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertTrue(r.data['email_enviado'])
+        user = User.objects.get(username='9-9')
+        self.assertFalse(user.has_usable_password())
+        self.assertEqual(user.bombero.tenant, self.tenant)
+        self.assertEqual(list(user.groups.values_list('name', flat=True)), ['Tesorero'])
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ['nuevo@test.cl'])
+        self.assertIn('uid=', mail.outbox[0].body)
+
+    def test_create_valida_rut_email_y_grupos(self):
+        self.client.force_authenticate(self.director)
+        self.assertEqual(self.client.post(self.url, {**self.payload, 'rut': '2-7'}, format='json').status_code, 400)
+        self.assertEqual(self.client.post(self.url, {**self.payload, 'email': 'comun@test.cl'},
+                                          format='json').status_code, 400)
+        self.assertEqual(self.client.post(self.url, {**self.payload, 'grupos': ['cursos_admin']},
+                                          format='json').status_code, 400)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_update_sincroniza_user_y_conserva_grupos_de_cursos(self):
+        self.client.force_authenticate(self.director)
+        self.comun.groups.add(Group.objects.get(name='cursos_admin'))
+        r = self.client.patch(f'{self.url}{self.comun.bombero.id}/',
+                              {'rut': '8-8', 'email': 'otro@test.cl', 'nombres': 'Pepe', 'grupos': ['Tesorero']},
+                              format='json')
+        self.assertEqual(r.status_code, 200, r.data)
+        self.comun.refresh_from_db()
+        self.assertEqual((self.comun.username, self.comun.email, self.comun.first_name), ('8-8', 'otro@test.cl', 'Pepe'))
+        self.assertEqual(set(self.comun.groups.values_list('name', flat=True)), {'Tesorero', 'cursos_admin'})
+
+    def test_filtros_search_y_activo(self):
+        self.comun.is_active = False
+        self.comun.save()
+        self.client.force_authenticate(self.director)
+
+        def listar(**params):
+            data = self.client.get(self.url, params).data
+            return [u['rut'] for u in (data['results'] if isinstance(data, dict) else data)]
+        self.assertEqual(listar(activo='false'), ['2-7'])
+        self.assertEqual(listar(activo='true'), ['1-9'])
+        self.assertEqual(listar(search='comun'), ['2-7'])
+
+    def test_delete_no_permitido(self):
+        self.client.force_authenticate(self.director)
+        r = self.client.delete(f'{self.url}{self.comun.bombero.id}/')
+        self.assertEqual(r.status_code, 405)
+
+    def test_enviar_reset(self):
+        self.client.force_authenticate(self.director)
+        r = self.client.post(f'{self.url}{self.comun.bombero.id}/enviar-reset/')
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(len(mail.outbox), 1)
+        self.comun.is_active = False
+        self.comun.save()
+        self.assertEqual(self.client.post(f'{self.url}{self.comun.bombero.id}/enviar-reset/').status_code, 400)
+
+    def test_me_incluye_puede_gestionar_usuarios(self):
+        self.client.force_authenticate(self.director)
+        self.assertIs(self.client.get('/api/me/').data['puede_gestionar_usuarios'], True)
+        self.client.force_authenticate(self.comun)
+        self.assertIs(self.client.get('/api/me/').data['puede_gestionar_usuarios'], False)
+
+    def test_escribir_en_perfiles_sin_permiso_da_403(self):
+        pid = self.comun.bombero.id
+        self.client.force_authenticate(self.comun)
+        self.assertEqual(self.client.get('/api/perfiles/').status_code, 200)
+        self.assertEqual(self.client.patch(f'/api/perfiles/{pid}/', {'cargo': 'x'}, format='json').status_code, 403)
+        self.assertEqual(self.client.delete(f'/api/perfiles/{pid}/').status_code, 403)
+        self.client.force_authenticate(self.director)
+        self.assertEqual(self.client.patch(f'/api/perfiles/{pid}/', {'cargo': 'x'}, format='json').status_code, 200)
+
+    def test_password_reset_de_usuario_inactivo_no_envia_y_responde_igual(self):
+        self.comun.is_active = False
+        self.comun.save()
+        r = self.client.post('/api/password-reset/request/', {'rut': '2-7'}, format='json')
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.data['detail'], 'Si el email existe, se envió un link para restablecer la contraseña.')
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_notificaciones_a_inactivos_no_generan_email(self):
+        from bomberos.models import Citacion, Licencia
+        from bomberos.utils import (
+            send_email_notification, send_licencia_confirmation_email, send_licencia_status_email,
+        )
+        citacion = Citacion.objects.create(nombre='C', lugar='L', tenida='T', autor=self.director)
+        licencia = Licencia.objects.create(citacion=citacion, motivo='m', autor=self.comun)
+        self.assertTrue(send_licencia_confirmation_email(licencia))
+        self.assertEqual(len(mail.outbox), 1)
+        mail.outbox = []
+        self.comun.is_active = False
+        self.comun.save()
+        licencia.refresh_from_db()
+        self.assertFalse(send_licencia_confirmation_email(licencia))
+        self.assertFalse(send_licencia_status_email(licencia))
+        # Guard central: un inactivo se descarta aunque el llamador lo incluya
+        send_email_notification('Asunto', 'emails/password_reset.html', {},
+                                ['comun@test.cl', 'director@test.cl'])
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ['director@test.cl'])

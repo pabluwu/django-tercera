@@ -1,16 +1,11 @@
 import logging
-from django.conf import settings
-from django.contrib.auth.tokens import PasswordResetTokenGenerator
-from django.core.mail import EmailMultiAlternatives
-from django.template.loader import render_to_string
-from django.utils.encoding import force_bytes
-from django.utils.http import urlsafe_base64_encode
 from rest_framework import status
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.views import TokenObtainPairView
 
+from bomberos.utils import send_password_reset_email
 from bomberos.serializers.auth import (
     RutTokenObtainPairSerializer,
     PasswordResetRequestSerializer,
@@ -32,43 +27,16 @@ class PasswordResetRequestView(APIView):
         serializer.is_valid(raise_exception=True)
 
         user = serializer.user
-        profile = getattr(user, 'bombero', None)
 
-        token_generator = PasswordResetTokenGenerator()
-        token = token_generator.make_token(user)
-        uid = urlsafe_base64_encode(force_bytes(user.pk))
-        # El front que pide el cambio recibe el enlace; claves desconocidas caen en la intranet
-        app = settings.PASSWORD_RESET_APPS.get(request.data.get('app'), settings.PASSWORD_RESET_APPS['intranet'])
-        reset_link = f"{app['url']}?uid={uid}&token={token}"
+        # Usuario desactivado: no se envía nada y se responde igual que en el caso normal
+        if not user.is_active:
+            return Response(
+                {"detail": "Si el email existe, se envió un link para restablecer la contraseña."},
+                status=status.HTTP_200_OK,
+            )
 
-        context = {
-            'name': user.get_full_name() or user.username,
-            'rut': getattr(profile, 'rut', ''),
-            'email': user.email,
-            'reset_link': reset_link,
-            'app_nombre': app['nombre'],
-        }
         try:
-            subject = f"Restablecer contraseña - {app['nombre']} Tercera Compañía"
-            text_body = (
-                f"Hola {context['name']},\n\n"
-                f"Solicitaste restablecer tu contraseña desde {app['nombre']} de la Tercera Compañía. "
-                "Es la misma contraseña para la Intranet y Cursos.\n"
-                f"RUT: {context['rut']}\n"
-                f"Email: {context['email']}\n\n"
-                f"Para continuar, abre este enlace: {reset_link}\n\n"
-                "Si no solicitaste este cambio, puedes ignorar este mensaje."
-            )
-            html_body = render_to_string('emails/password_reset.html', context)
-
-            email = EmailMultiAlternatives(
-                subject=subject,
-                body=text_body,
-                from_email=settings.DEFAULT_FROM_EMAIL,
-                to=[user.email],
-            )
-            email.attach_alternative(html_body, "text/html")
-            email.send(fail_silently=False)
+            send_password_reset_email(user, request.data.get('app'))
         except Exception as e:
             logger.exception("Error enviando correo de restablecimiento")
             return Response(

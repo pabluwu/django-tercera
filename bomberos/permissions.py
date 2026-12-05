@@ -129,6 +129,42 @@ class IsOficial(BasePermission):
         return False
 
 
+ROLES_GESTION_USUARIOS = {'director', 'ayudante', 'secretario', 'capitán', 'capitan'}
+
+
+def puede_gestionar_usuarios(user) -> bool:
+    """
+    True si el usuario puede administrar usuarios de su tenant: Director, Ayudante,
+    Secretario o Capitán (por grupo o por cargo del perfil) y superusuarios.
+    """
+    if not user or not user.is_authenticated:
+        return False
+    if user.is_superuser:
+        return True
+
+    user_groups = {g.lower() for g in user.groups.values_list('name', flat=True)}
+    if ROLES_GESTION_USUARIOS.intersection(user_groups):
+        return True
+
+    profile = getattr(user, 'bombero', None)
+    if profile and profile.cargo:
+        cargo = profile.cargo.lower()
+        if any(r in cargo for r in ROLES_GESTION_USUARIOS):
+            return True
+
+    return False
+
+
+class PuedeGestionarUsuarios(BasePermission):
+    """
+    Permiso para Director, Ayudante, Secretario y Capitán (y superusuarios):
+    gestión de usuarios de la compañía.
+    """
+
+    def has_permission(self, request, view) -> bool:
+        return puede_gestionar_usuarios(request.user)
+
+
 class IsEncargadoSalud(BasePermission):
     """
     Permiso que restringe el acceso únicamente al Encargado de Salud

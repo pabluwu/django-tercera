@@ -2,6 +2,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
+from ..permissions import puede_gestionar_usuarios
 from ..serializers.user import UserProfileSerializer, UserProfileUpdateSerializer
 
 
@@ -66,5 +67,6 @@ def me_view(request):
         "profile": profile_data,
         "groups": groups_data,
         "tenant": tenant_data,
+        "puede_gestionar_usuarios": puede_gestionar_usuarios(user),
     })
 

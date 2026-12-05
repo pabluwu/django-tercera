@@ -206,7 +206,7 @@ class SolicitudReemplazoViewSet(viewsets.ModelViewSet):
     def enviar_email_solicitud(self, solicitud):
         from django.conf import settings
         reemplazo_user = solicitud.reemplazo
-        if not reemplazo_user.email:
+        if not reemplazo_user.is_active or not reemplazo_user.email:
             return
 
         frontend_url = getattr(settings, 'FRONTEND_BASE_URL', 'http://localhost:3000').rstrip('/')
